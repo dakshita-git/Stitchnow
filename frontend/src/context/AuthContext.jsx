@@ -22,7 +22,7 @@ export const AuthProvider = ({ children }) => {
     const userId = currentUser._id || currentUser.id;
 
     if (!socketInstance) {
-      socketInstance = io("http://localhost:5000");
+      socketInstance = io((import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/api\/?$/, ""));
     }
 
     socketInstance.emit("joinUserRoom", userId);
@@ -31,10 +31,6 @@ export const AuthProvider = ({ children }) => {
     socketInstance.on("notification", (notification) => {
       setNotifications((prev) => [notification, ...prev]);
       setToast(notification);
-
-      setTimeout(() => {
-        setToast(null);
-      }, 5000);
     });
   };
 
@@ -80,6 +76,11 @@ export const AuthProvider = ({ children }) => {
     connectSocket(data.user);
   };
 
+  const updateUser = (next) => {
+    localStorage.setItem("user", JSON.stringify(next));
+    setUser(next);
+  };
+
   const logout = () => {
     localStorage.clear();
     setUser(null);
@@ -99,6 +100,7 @@ export const AuthProvider = ({ children }) => {
         login,
         register,
         logout,
+        updateUser,
         notifications,
         toast,
         setToast,

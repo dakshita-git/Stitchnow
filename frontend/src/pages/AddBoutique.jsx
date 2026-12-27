@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { Store, MapPin, Phone, Image, Save } from "lucide-react";
+import { Image, MapPin, Phone, Store } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
+import Field from "../components/ui/Field";
+import { Alert, PageHeader, State, SubmitButton } from "../components/ui/Feedback";
 
 export default function AddBoutique() {
   const { user } = useAuth();
@@ -32,14 +34,8 @@ export default function AddBoutique() {
   // Only boutique owners should add a boutique
   if (!isBoutiqueOwner) {
     return (
-      <main className="page-container">
-        <section className="empty-state">
-          <h2>Only boutique owners can add a boutique.</h2>
-          <p>
-            Please create a Boutique Owner account to list your tailoring
-            business on StitchNow.
-          </p>
-        </section>
+      <main className="sn-page sn-container">
+        <State icon={Store} title="Only boutique owners can add a boutique">Create a Boutique Owner account to list your tailoring business.</State>
       </main>
     );
   }
@@ -77,143 +73,26 @@ export default function AddBoutique() {
   };
 
   return (
-    <main className="page-container">
-      <section className="form-card boutique-form-card">
-        <div className="page-heading">
-          <div className="heading-icon">
-            <Store size={28} />
-          </div>
-
-          <div>
-            <h1>Add Your Boutique</h1>
-            <p>
-              Create your boutique profile so customers can discover and book
-              your tailoring services.
-            </p>
-          </div>
-        </div>
-
-        {message && (
-          <p
-            className={
-              message.includes("successfully")
-                ? "success-message"
-                : "error-message"
-            }
-          >
-            {message}
-          </p>
-        )}
-
-        <form onSubmit={handleSubmit} className="boutique-form">
+    <main>
+      <PageHeader title="Add your" script="boutique" lead="Create a profile so customers can find and book you." />
+      <div className="sn-container sn-page narrow">
+        <form onSubmit={handleSubmit} className="panel stack">
+          <Field label="Boutique name" icon={Store} name="name" value={form.name} onChange={handleChange} required />
           <div className="form-grid">
-            <label>
-              Boutique Name
-              <div className="input-with-icon">
-                <Store size={18} />
-                <input
-                  type="text"
-                  name="name"
-                  placeholder="Example: Elegant Stitches Boutique"
-                  value={form.name}
-                  onChange={handleChange}
-                  required
-                />
-              </div>
-            </label>
-
-            <label>
-              Phone Number
-              <div className="input-with-icon">
-                <Phone size={18} />
-                <input
-                  type="tel"
-                  name="phone"
-                  placeholder="10-digit phone number"
-                  value={form.phone}
-                  onChange={handleChange}
-                  required
-                />
-              </div>
-            </label>
-
-            <label>
-              City
-              <div className="input-with-icon">
-                <MapPin size={18} />
-                <input
-                  type="text"
-                  name="city"
-                  placeholder="Example: Ghaziabad"
-                  value={form.city}
-                  onChange={handleChange}
-                  required
-                />
-              </div>
-            </label>
-
-            <label>
-              Boutique Image URL <span className="optional">(optional)</span>
-              <div className="input-with-icon">
-                <Image size={18} />
-                <input
-                  type="url"
-                  name="image"
-                  placeholder="Paste an image URL"
-                  value={form.image}
-                  onChange={handleChange}
-                />
-              </div>
-            </label>
+            <Field label="Phone number" icon={Phone} type="tel" name="phone" value={form.phone} onChange={handleChange} required />
+            <Field label="City" icon={MapPin} name="city" value={form.city} onChange={handleChange} required />
           </div>
-
-          <label>
-            Full Address
-            <textarea
-              name="address"
-              placeholder="House number, street, locality, landmark..."
-              value={form.address}
-              onChange={handleChange}
-              rows="3"
-              required
-            />
+          <Field label="Photo URL" optional icon={Image} type="url" name="image" placeholder="https://" value={form.image} onChange={handleChange} />
+          <Field label="Full address" as="textarea" rows="3" name="address" value={form.address} onChange={handleChange} required />
+          <Field label="About your boutique" as="textarea" rows="5" name="description" placeholder="Bridal wear, blouse fitting, embroidery, alterations" value={form.description} onChange={handleChange} required />
+          <label className="check">
+            <input type="checkbox" name="isAvailableForUrgentOrders" checked={form.isAvailableForUrgentOrders} onChange={handleChange} />
+            <span><strong>Accept urgent stitching orders</strong><small>Same-day or 24-hour requests</small></span>
           </label>
-
-          <label>
-            About Your Boutique
-            <textarea
-              name="description"
-              placeholder="Tell customers what your boutique specializes in: bridal wear, lehenga stitching, blouse fitting, embroidery, alterations, etc."
-              value={form.description}
-              onChange={handleChange}
-              rows="5"
-              required
-            />
-          </label>
-
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              name="isAvailableForUrgentOrders"
-              checked={form.isAvailableForUrgentOrders}
-              onChange={handleChange}
-            />
-            <span>
-              I accept urgent stitching orders such as same-day or 24-hour
-              delivery requests.
-            </span>
-          </label>
-
-          <button
-            className="primary-submit-btn"
-            type="submit"
-            disabled={loading}
-          >
-            <Save size={18} />
-            {loading ? "Adding Boutique..." : "Add Boutique"}
-          </button>
+          <Alert type={message.includes("successfully") ? "success" : "error"}>{message}</Alert>
+          <SubmitButton busy={loading} busyLabel="Adding boutique">Add boutique</SubmitButton>
         </form>
-      </section>
+      </div>
     </main>
   );
 }

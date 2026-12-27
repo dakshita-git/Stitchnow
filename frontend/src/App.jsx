@@ -1,181 +1,44 @@
-import { Outlet, Link, useNavigate } from "react-router-dom";
-import { Scissors, Bell, Menu, X } from "lucide-react";
-import { useState } from "react";
+import { Suspense, useEffect } from "react";
+import { Outlet, useLocation } from "react-router-dom";
+import { Scissors } from "lucide-react";
 import { useAuth } from "./context/AuthContext";
+import { WishlistProvider } from "./context/WishlistContext";
+import SiteHeader from "./components/layout/SiteHeader";
+import SiteFooter from "./components/layout/SiteFooter";
+import Toast from "./components/layout/Toast";
+import { Skeletons } from "./components/ui/Feedback";
 
 export default function App() {
-  const { user, logout, notifications, toast, setToast } = useAuth();
+  const { toast, setToast } = useAuth();
+  const { pathname, hash, key } = useLocation();
 
-  const nav = useNavigate();
-
-  const [showNotifications, setShowNotifications] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  const isBoutiqueOwner =
-    user?.role === "boutiqueOwner" || user?.role === "boutique";
-
-  const unreadCount =
-    notifications?.filter((notification) => !notification.isRead).length || 0;
-
-  const closeMobileMenu = () => {
-    setMobileOpen(false);
-  };
-
-  const handleLogout = () => {
-    logout();
-    nav("/");
-    closeMobileMenu();
-  };
+  useEffect(() => {
+    const target = hash && document.getElementById(hash.slice(1));
+    if (target) target.scrollIntoView();
+    else window.scrollTo({ top: 0, behavior: "instant" });
+    // Filter changes only alter the query string and must not jump to the top.
+  }, [pathname, hash, hash && key]);
 
   return (
-    <>
-      <nav className="v2-nav">
-        <Link className="v2-brand" to="/" onClick={closeMobileMenu}>
-          <span className="v2-brand-icon">
-            <Scissors size={22} />
-          </span>
+    <WishlistProvider>
+      <a className="skip-link" href="#content">Skip to content</a>
+      <aside className="sn-announce" aria-label="Announcement">
+        <Scissors size={16} aria-hidden="true" />
+        <span>
+          Book tailoring online<span className="sn-hide-mobile"> · Urgent stitching at select boutiques</span>
+        </span>
+      </aside>
+      <SiteHeader />
 
-          <span>StitchNow</span>
-        </Link>
+      {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
 
-        <button
-          type="button"
-          className="v2-menu-btn"
-          onClick={() => setMobileOpen((previous) => !previous)}
-          aria-label="Toggle Menu"
-        >
-          {mobileOpen ? <X size={24} /> : <Menu size={24} />}
-        </button>
+      <div id="content" tabIndex={-1}>
+        <Suspense fallback={<main className="sn-page sn-container"><Skeletons className="sk-block" /></main>}>
+          <Outlet />
+        </Suspense>
+      </div>
 
-        <div className={`v2-nav-links ${mobileOpen ? "open" : ""}`}>
-          <Link to="/boutiques" onClick={closeMobileMenu}>
-            Boutiques
-          </Link>
-
-          {user && (
-            <>
-              <Link to="/orders" onClick={closeMobileMenu}>
-                My Orders
-              </Link>
-
-              <Link to="/wishlist" onClick={closeMobileMenu}>
-                Wishlist
-              </Link>
-            </>
-          )}
-
-          {isBoutiqueOwner && (
-            <>
-              <Link to="/dashboard" onClick={closeMobileMenu}>
-                Dashboard
-              </Link>
-
-              <Link
-                className="v2-outline-btn"
-                to="/add-boutique"
-                onClick={closeMobileMenu}
-              >
-                Add Boutique
-              </Link>
-            </>
-          )}
-
-          {user && (
-            <Link to="/profile" onClick={closeMobileMenu}>
-              Profile
-            </Link>
-          )}
-
-          {user && (
-            <div className="notification-wrapper">
-              <button
-                type="button"
-                className="notification-btn"
-                onClick={() => setShowNotifications((previous) => !previous)}
-                aria-label="Notifications"
-              >
-                <Bell size={22} />
-
-                {unreadCount > 0 && (
-                  <span className="notification-badge">{unreadCount}</span>
-                )}
-              </button>
-
-              {showNotifications && (
-                <div className="notification-dropdown">
-                  <h3>Notifications</h3>
-
-                  {notifications.length === 0 ? (
-                    <p className="empty-notification">No notifications yet.</p>
-                  ) : (
-                    notifications.map((notification) => (
-                      <div
-                        className="notification-item"
-                        key={notification._id || notification.createdAt}
-                      >
-                        <strong>{notification.title}</strong>
-
-                        <p>{notification.message}</p>
-
-                        <small>
-                          {new Date(notification.createdAt).toLocaleString()}
-                        </small>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {user ? (
-            <button
-              type="button"
-              className="v2-ghost-btn"
-              onClick={handleLogout}
-            >
-              Logout
-            </button>
-          ) : (
-            <>
-              <Link to="/login" onClick={closeMobileMenu}>
-                Login
-              </Link>
-
-              <Link
-                className="v2-primary-btn"
-                to="/register"
-                onClick={closeMobileMenu}
-              >
-                Join Now
-              </Link>
-            </>
-          )}
-        </div>
-      </nav>
-
-      {toast && (
-        <div className="toast-notification">
-          <button
-            type="button"
-            className="toast-close"
-            onClick={() => setToast(null)}
-          >
-            ×
-          </button>
-
-          <strong>🔔 {toast.title}</strong>
-
-          <p>{toast.message}</p>
-        </div>
-      )}
-
-      <Outlet />
-
-      <footer className="v2-footer">
-        © {new Date().getFullYear()} StitchNow — Smart Tailoring Booking
-        Platform
-      </footer>
-    </>
+      <SiteFooter />
+    </WishlistProvider>
   );
 }

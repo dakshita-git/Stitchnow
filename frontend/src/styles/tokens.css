@@ -1,0 +1,59 @@
+/* Design tokens, sampled from the reference image and adjusted for WCAG AA. */
+:root {
+  /* colour */
+  --rose-700: #9c2f50;   /* text on blush, hover */
+  --rose-600: #c04568;   /* buttons, links: 4.9:1 with white */
+  --rose-400: #d96a86;   /* decoration and large display text only */
+  --rose-200: #f2c4cf;
+  --blush: #fbe5e8;
+  --blush-soft: #fdf3f4;
+  --hero-wash: #fae7e8;
+  --cream: #fcede6;
+  --lilac: #efe4f3;
+  --plum: #854593;
+  --ink: #231c1f;
+  --muted-ink: #675a5f;
+  --line: #eedfe2;
+  --white: #ffffff;
+  --success: #246b45;
+  --warning: #93480f;
+  --danger: #a82a2a;
+
+  /* type */
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-script: "Great Vibes", cursive;
+  --font-body: "Lato", system-ui, sans-serif;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-h3: 1.5rem;
+  --text-h2: clamp(1.75rem, 1.2rem + 1.7vw, 2.375rem);
+  --text-hero: clamp(2.75rem, 1.2rem + 4.6vw, 4.875rem);
+
+  /* space (4px steps) */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.5rem;
+  --s-6: 2rem;
+  --s-7: 3rem;
+  --s-8: 4rem;
+
+  /* shape and depth */
+  --radius-btn: 4px;
+  --radius-card: 12px;
+  --radius-panel: 16px;
+  --shadow-float: 0 12px 32px rgba(122, 44, 66, 0.14);
+
+  /* layout */
+  --container: 1376px;
+  --gutter: clamp(1rem, 2.4vw, 2rem);
+
+  /* motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fast: 160ms;
+  --slow: 450ms;
+}

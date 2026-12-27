@@ -1,262 +1,215 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import {
-  ArrowRight,
-  BadgeCheck,
-  Heart,
-  MapPin,
-  Search,
-  SlidersHorizontal,
-  Sparkles,
-  Star,
-  Zap,
-} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Search, SearchX, X } from "lucide-react";
 import api from "../services/api";
+import { useAuth } from "../context/AuthContext";
+import { useWishlist } from "../context/WishlistContext";
+import BoutiqueCard from "../components/ui/BoutiqueCard";
+import { Alert, PageHeader, State } from "../components/ui/Feedback";
+import { groupServices, lowestPrice, matchesType, SERVICE_TYPES } from "../utils/catalog";
 
-const filters = ["All", "Urgent", "Verified", "Top Rated"];
+const FILTERS = [
+  { key: "", label: "All", test: () => true },
+  { key: "urgent", label: "Urgent", test: (b) => b.isAvailableForUrgentOrders },
+  { key: "verified", label: "Verified", test: (b) => b.isVerified },
+  { key: "top", label: "Top Rated", test: (b) => b.rating >= 4 },
+];
 
 export default function Boutiques() {
-  const [items, setItems] = useState([]);
-  const [wishlist, setWishlist] = useState([]);
-  const [query, setQuery] = useState("");
-  const [activeFilter, setActiveFilter] = useState("All");
-  const [sortBy, setSortBy] = useState("latest");
-  const [loading, setLoading] = useState(true);
-  const [wishlistLoadingId, setWishlistLoadingId] = useState("");
-  const [error, setError] = useState("");
+  const { user } = useAuth();
+  const { ids, toggle, pendingId } = useWishlist();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
 
-  const loadBoutiques = async (searchText = query) => {
-    setLoading(true);
-    setError("");
+  const q = params.get("q") || "";
+  const type = SERVICE_TYPES.find((t) => t.key === params.get("service"));
+  const filter = FILTERS.find((f) => f.key === (params.get("filter") || "")) || FILTERS[0];
+  const sort = params.get("sort") === "rating" ? "rating" : "latest";
 
-    try {
-      const { data } = await api.get("/boutiques", {
-        params: { q: searchText },
-      });
+  const [data, setData] = useState({ status: "loading", boutiques: [], services: {}, servicesFailed: false, message: "" });
+  const [attempt, setAttempt] = useState(0);
+  const [query, setQuery] = useState(q);
+  const [saveError, setSaveError] = useState("");
 
-      setItems(data);
-    } catch (error) {
-      setError(
-        error.response?.data?.message ||
-          "Could not load boutiques. Please try again.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => setQuery(q), [q]);
 
-  const loadWishlist = async () => {
-    try {
-      const { data } = await api.get("/wishlist");
-      setWishlist(data || []);
-    } catch (error) {
-      console.log("Could not load wishlist");
-    }
-  };
+  // Keep the selected service chip in view where the row scrolls sideways.
+  const chipRow = useRef(null);
+  useEffect(() => {
+    const row = chipRow.current;
+    const active = row?.querySelector('[aria-pressed="true"]');
+    if (active) row.scrollLeft = active.offsetLeft - row.offsetLeft - (row.clientWidth - active.offsetWidth) / 2;
+  }, [type]);
 
   useEffect(() => {
-    loadBoutiques("");
-    loadWishlist();
-  }, []);
+    let cancelled = false;
+    setData((d) => ({ ...d, status: "loading" }));
+    Promise.all([api.get("/boutiques"), api.get("/services").catch(() => null)])
+      .then(([boutiques, services]) => {
+        if (cancelled) return;
+        setData({ status: "ready", boutiques: boutiques.data, services: groupServices(services?.data || []), servicesFailed: !services });
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setData((d) => ({ ...d, status: "error", message: error.response?.data?.message || "Could not load boutiques." }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt]);
 
-  const handleSearch = (event) => {
-    event.preventDefault();
-    loadBoutiques();
+  const update = (key, value) => {
+    const next = new URLSearchParams(params);
+    value ? next.set(key, value) : next.delete(key);
+    setParams(next, { replace: true });
   };
 
-  const isInWishlist = (boutiqueId) => {
-    return wishlist.some((item) => item._id === boutiqueId);
-  };
-
-  const toggleWishlist = async (boutiqueId) => {
-    try {
-      setWishlistLoadingId(boutiqueId);
-
-      const { data } = await api.post(`/wishlist/${boutiqueId}`);
-
-      setWishlist(data.wishlist || []);
-    } catch (error) {
-      setError(
-        error.response?.data?.message || "Please login first to use wishlist.",
+  const results = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const list = data.boutiques.filter((b) => {
+      const services = data.services[b._id] || [];
+      const text = [b.name, b.city, b.description, ...services.flatMap((s) => [s.name, s.category])];
+      return (
+        filter.test(b) &&
+        (!type || services.some((s) => matchesType(s, type))) &&
+        (!needle || text.some((t) => t?.toLowerCase().includes(needle)))
       );
-    } finally {
-      setWishlistLoadingId("");
+    });
+    return list.sort((a, b) =>
+      sort === "rating" ? (b.rating || 0) - (a.rating || 0) : new Date(b.createdAt) - new Date(a.createdAt),
+    );
+  }, [data, q, type, filter, sort]);
+
+  const save = async (id) => {
+    if (!user) return navigate("/login");
+    setSaveError("");
+    try {
+      await toggle(id);
+    } catch (error) {
+      setSaveError(error.response?.data?.message || "Could not update your wishlist. Please try again.");
     }
   };
 
-  const visibleBoutiques = useMemo(() => {
-    let list = [...items];
-
-    if (activeFilter === "Urgent") {
-      list = list.filter((item) => item.isAvailableForUrgentOrders);
-    }
-
-    if (activeFilter === "Verified") {
-      list = list.filter((item) => item.isVerified);
-    }
-
-    if (activeFilter === "Top Rated") {
-      list = list.filter((item) => item.rating >= 4);
-    }
-
-    if (sortBy === "rating") {
-      list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
-    }
-
-    if (sortBy === "latest") {
-      list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    }
-
-    return list;
-  }, [items, activeFilter, sortBy]);
+  const filtered = q || type || filter.key;
 
   return (
-    <main className="marketplace-page">
-      <section className="marketplace-hero">
-        <div>
-          <span className="hero-tag">
-            <Sparkles size={16} />
-            Tailoring marketplace
-          </span>
-
-          <h1>Find verified boutiques for your perfect outfit.</h1>
-
-          <p>
-            Search trusted tailors for bridal wear, alterations, embroidery,
-            urgent stitching, and more.
-          </p>
-        </div>
-
-        <div className="marketplace-mini-card">
-          <Star size={20} fill="currentColor" />
-          <strong>{items.length}+</strong>
-          <span>Boutiques listed</span>
-        </div>
-      </section>
-
-      <section className="marketplace-toolbar">
-        <form className="marketplace-search" onSubmit={handleSearch}>
-          <Search size={20} />
-
+    <main>
+      <PageHeader title="Find your" script="boutique" lead="Search by name, city or the service you need.">
+        <form
+          className="search"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            update("q", query.trim());
+          }}
+        >
+          <Search size={20} aria-hidden="true" />
           <input
-            placeholder="Search by boutique name, city, or service..."
+            type="search"
+            aria-label="Search by boutique name, city or service"
+            placeholder="Boutique, city or service"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(e) => setQuery(e.target.value)}
           />
-
-          <button type="submit">Search</button>
+          <button type="submit" className="sn-btn">Search</button>
         </form>
+      </PageHeader>
 
-        <div className="marketplace-sort">
-          <SlidersHorizontal size={18} />
-          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-            <option value="latest">Latest</option>
-            <option value="rating">Top Rated</option>
-          </select>
-        </div>
-      </section>
-
-      <div className="filter-chips">
-        {filters.map((filter) => (
-          <button
-            type="button"
-            key={filter}
-            className={activeFilter === filter ? "active" : ""}
-            onClick={() => setActiveFilter(filter)}
-          >
-            {filter}
-          </button>
-        ))}
-      </div>
-
-      {error && <p className="error-message">{error}</p>}
-
-      {loading ? (
-        <section className="marketplace-grid">
-          {[1, 2, 3, 4, 5, 6].map((item) => (
-            <div className="skeleton-card" key={item}></div>
+      <div className="sn-container sn-page">
+        <div ref={chipRow} className="chips chips--services" role="group" aria-label="Filter by service">
+          {[{ key: "", name: "All services" }, ...SERVICE_TYPES].map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              className="chip"
+              aria-pressed={(type?.key || "") === t.key}
+              onClick={() => update("service", t.key)}
+            >
+              {t.name}
+            </button>
           ))}
-        </section>
-      ) : visibleBoutiques.length === 0 ? (
-        <section className="empty-state">
-          <h2>No boutiques found</h2>
-          <p>Try another search or filter.</p>
-        </section>
-      ) : (
-        <section className="marketplace-grid">
-          {visibleBoutiques.map((boutique) => {
-            const saved = isInWishlist(boutique._id);
+        </div>
 
-            return (
-              <article className="marketplace-card" key={boutique._id}>
-                <div className="marketplace-image-wrap">
-                  <img
-                    src={
-                      boutique.image ||
-                      "https://images.unsplash.com/photo-1596755389378-c31d21fd1273?auto=format&fit=crop&w=900&q=80"
-                    }
-                    alt={boutique.name}
-                  />
+        <div className="toolbar">
+          <div className="chips" role="group" aria-label="Filter by boutique">
+            {FILTERS.map((f) => (
+              <button key={f.key} type="button" className="chip chip--small" aria-pressed={filter.key === f.key} onClick={() => update("filter", f.key)}>
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <label className="sort">
+            Sort by
+            <select value={sort} onChange={(e) => update("sort", e.target.value === "rating" ? "rating" : "")}>
+              <option value="latest">Latest</option>
+              <option value="rating">Top Rated</option>
+            </select>
+          </label>
+        </div>
 
-                  <button
-                    className={`wishlist-btn ${saved ? "saved" : ""}`}
-                    type="button"
-                    onClick={() => toggleWishlist(boutique._id)}
-                    disabled={wishlistLoadingId === boutique._id}
-                  >
-                    <Heart size={18} fill={saved ? "currentColor" : "none"} />
-                  </button>
+        <Alert>{saveError}</Alert>
+        {data.servicesFailed && type && <Alert>Services could not be loaded, so service filtering is unavailable right now.</Alert>}
 
-                  {boutique.isAvailableForUrgentOrders && (
-                    <span className="urgent-floating-badge">
-                      <Zap size={14} />
-                      Urgent
-                    </span>
-                  )}
-                </div>
+        {data.status === "ready" && (
+          <div className="results-line">
+            <p role="status">
+              {results.length} {results.length === 1 ? "boutique" : "boutiques"}
+              {type && ` offering ${type.name.toLowerCase()}`}
+              {q && ` for “${q}”`}
+            </p>
+            {filtered && (
+              <button type="button" className="link-btn" onClick={() => setParams({}, { replace: true })}>
+                <X size={14} aria-hidden="true" /> Clear filters
+              </button>
+            )}
+          </div>
+        )}
 
-                <div className="marketplace-card-body">
-                  <div className="marketplace-card-top">
-                    <span className="marketplace-rating">
-                      <Star size={15} fill="currentColor" />
-                      {boutique.rating > 0 ? boutique.rating.toFixed(1) : "New"}
-                    </span>
+        {data.status === "loading" && (
+          <div className="grid-boutiques" role="status">
+            <span className="sr-only">Loading boutiques</span>
+            {Array.from({ length: 8 }, (_, i) => (
+              <div key={i} className="sn-shimmer sk-card" aria-hidden="true" />
+            ))}
+          </div>
+        )}
 
-                    {boutique.isVerified && (
-                      <span className="marketplace-verified">
-                        <BadgeCheck size={15} />
-                        Verified
-                      </span>
-                    )}
-                  </div>
+        {data.status === "error" && (
+          <State title="Boutiques didn't load" action={<button type="button" className="sn-btn" onClick={() => setAttempt((n) => n + 1)}>Try again</button>}>
+            {data.message}
+          </State>
+        )}
 
-                  <h3>{boutique.name}</h3>
+        {data.status === "ready" && results.length === 0 && (
+          <State
+            icon={SearchX}
+            title="No boutiques found"
+            action={filtered && <button type="button" className="sn-btn" onClick={() => setParams({}, { replace: true })}>Clear filters</button>}
+          >
+            {filtered ? "Try another service, search or filter." : "No boutiques are listed yet."}
+          </State>
+        )}
 
-                  <p className="marketplace-location">
-                    <MapPin size={16} />
-                    {boutique.city}
-                  </p>
-
-                  <p className="marketplace-desc">
-                    {boutique.description?.length > 105
-                      ? `${boutique.description.slice(0, 105)}...`
-                      : boutique.description}
-                  </p>
-
-                  <div className="marketplace-footer">
-                    <span>Starts from ₹299</span>
-
-                    <Link to={`/boutiques/${boutique._id}`}>
-                      View Details
-                      <ArrowRight size={16} />
-                    </Link>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </section>
-      )}
+        {data.status === "ready" && results.length > 0 && (
+          <div className="grid-boutiques">
+            <h2 className="sr-only">Results</h2>
+            {results.map((b) => {
+              const services = data.services[b._id] || [];
+              return (
+                <BoutiqueCard
+                  key={b._id}
+                  boutique={b}
+                  fromPrice={lowestPrice(type ? services.filter((s) => matchesType(s, type)) : services)}
+                  description={b.description}
+                  saved={ids.includes(b._id)}
+                  busy={pendingId === b._id}
+                  onToggleSave={() => save(b._id)}
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
     </main>
   );
 }

@@ -1,38 +1,18 @@
 import { Link } from "react-router-dom";
-import { CheckCircle2, Package, Home } from "lucide-react";
 
 export default function PaymentSuccess() {
   return (
-    <main className="payment-success-page">
-      <div className="payment-success-card">
-        <div className="success-icon">
-          <CheckCircle2 size={90} />
-        </div>
-
-        <h1>Payment Successful!</h1>
-
-        <p>
-          Your StitchNow booking has been confirmed successfully. The boutique
-          has received your order and will start processing it soon.
-        </p>
-
-        <div className="success-features">
-          <div>✔ Booking Confirmed</div>
-          <div>✔ Payment Received</div>
-          <div>✔ Live Order Tracking Enabled</div>
-          <div>✔ Chat with Boutique Available</div>
-        </div>
-
-        <div className="success-buttons">
-          <Link className="primary-btn" to="/orders">
-            <Package size={18} />
-            View My Orders
-          </Link>
-
-          <Link className="secondary-btn" to="/">
-            <Home size={18} />
-            Back to Home
-          </Link>
+    <main className="sn-page sn-container narrow">
+      <div className="panel success">
+        <svg className="success__check" viewBox="0 0 52 52" aria-hidden="true">
+          <circle cx="26" cy="26" r="24" />
+          <path d="M15 27l8 8 15-17" />
+        </svg>
+        <h1>Payment successful</h1>
+        <p>The boutique has your order. Follow its progress and chat with them from My Orders.</p>
+        <div className="actions">
+          <Link className="sn-btn" to="/orders">View my orders</Link>
+          <Link className="sn-btn sn-btn--outline" to="/">Back to home</Link>
         </div>
       </div>
     </main>
