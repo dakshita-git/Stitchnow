@@ -1,42 +1,23 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import jsPDF from "jspdf";
-import {
-  CalendarDays,
-  CheckCircle2,
-  Circle,
-  Clock3,
-  CreditCard,
-  Download,
-  IndianRupee,
-  MapPin,
-  MessageCircle,
-  PackageCheck,
-  Star,
-} from "lucide-react";
+import { CreditCard, Download, MessageCircle, PackageCheck, Star } from "lucide-react";
 import api from "../services/api";
-
-const statuses = [
-  "Order Placed",
-  "Accepted",
-  "Design Confirmed",
-  "Cutting",
-  "Stitching",
-  "Trial Ready",
-  "Alteration",
-  "Ready",
-  "Out for Delivery",
-  "Delivered",
-];
+import { useAuth } from "../context/AuthContext";
+import StageTracker from "../components/ui/StageTracker";
+import { Alert, PageHeader, SignIn, Skeletons, State } from "../components/ui/Feedback";
+import { money } from "../utils/catalog";
 
 export default function Orders() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const placed = useLocation().state?.placed;
 
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [payingOrderId, setPayingOrderId] = useState("");
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const message = placed ? "Booking placed. You can pay for it below." : "";
 
   const loadOrders = async () => {
     try {
@@ -56,8 +37,8 @@ export default function Orders() {
   };
 
   useEffect(() => {
-    loadOrders();
-  }, []);
+    if (user) loadOrders();
+  }, [user]);
 
   const loadRazorpayScript = () => {
     return new Promise((resolve) => {
@@ -81,14 +62,14 @@ export default function Orders() {
     const orderId = order._id.slice(-8).toUpperCase();
 
     doc.setFontSize(22);
-    doc.setTextColor(124, 58, 237);
+    doc.setTextColor(192, 69, 104);
     doc.text("StitchNow", 20, 20);
 
     doc.setFontSize(12);
     doc.setTextColor(100, 116, 139);
     doc.text("Smart Tailoring Booking Platform", 20, 28);
 
-    doc.setDrawColor(124, 58, 237);
+    doc.setDrawColor(192, 69, 104);
     doc.line(20, 35, 190, 35);
 
     doc.setFontSize(18);
@@ -159,7 +140,6 @@ export default function Orders() {
   const handlePayment = async (order) => {
     try {
       setError("");
-      setMessage("");
       setPayingOrderId(order._id);
 
       const scriptLoaded = await loadRazorpayScript();
@@ -204,7 +184,7 @@ export default function Orders() {
         },
 
         theme: {
-          color: "#7c3aed",
+          color: "#c04568",
         },
       };
 
@@ -225,234 +205,89 @@ export default function Orders() {
     }
   };
 
-  if (loading) {
-    return (
-      <main className="page-container">
-        <p className="loading-text">Loading your orders...</p>
-      </main>
-    );
-  }
+  if (!user) return <SignIn title="Log in to see your orders">Your bookings and their progress appear here.</SignIn>;
 
   return (
-    <main className="page-container">
-      <section className="orders-heading">
-        <p className="eyebrow">YOUR STITCHNOW JOURNEY</p>
-        <h1>My Orders</h1>
-        <p>Track every stitching step from order placement to delivery.</p>
-      </section>
+    <main>
+      <PageHeader title="Your" script="orders" lead="Follow each order from booking to delivery." />
+      <div className="sn-container sn-page stack narrow">
+        <Alert type="success">{message}</Alert>
+        <Alert>{error}</Alert>
 
-      {message && <p className="success-message">{message}</p>}
-      {error && <p className="error-message">{error}</p>}
-
-      {orders.length === 0 ? (
-        <section className="empty-state">
-          <PackageCheck size={42} />
-          <h2>No orders yet</h2>
-          <p>
-            Explore boutiques, choose a tailoring service, and create your first
-            StitchNow booking.
-          </p>
-        </section>
-      ) : (
-        <section className="orders-list">
-          {orders.map((order) => {
+        {loading ? (
+          <Skeletons count={3} className="sk-block" label="Loading your orders" />
+        ) : orders.length === 0 ? (
+          error ? (
+            <button type="button" className="sn-btn" onClick={loadOrders}>Try again</button>
+          ) : (
+            <State icon={PackageCheck} title="No orders yet" action={<Link className="sn-btn" to="/boutiques">Find a boutique</Link>}>
+              Choose a boutique and a service to place your first booking.
+            </State>
+          )
+        ) : (
+          orders.map((order) => {
             const isCancelled = order.status === "Cancelled";
             const isDelivered = order.status === "Delivered";
             const isPaid = order.paymentStatus === "paid";
-            const currentStatusIndex = statuses.indexOf(order.status);
 
             return (
-              <article className="customer-order-card" key={order._id}>
-                <div className="order-card-header">
+              <article className="panel order" key={order._id}>
+                <header className="order__head">
                   <div>
-                    <span className="order-id">
-                      Order #{order._id.slice(-6).toUpperCase()}
-                    </span>
-
+                    <small>Order #{order._id.slice(-6).toUpperCase()}</small>
                     <h2>{order.service?.name || "Tailoring Service"}</h2>
-
-                    <p className="order-boutique">
-                      <MapPin size={16} />
-                      {order.boutique?.name} • {order.boutique?.city}
-                    </p>
+                    <p>{order.boutique?.name}, {order.boutique?.city}</p>
                   </div>
+                  <span className={`badge ${isCancelled ? "badge--danger" : isDelivered ? "badge--success" : ""}`}>{order.status}</span>
+                </header>
 
-                  <span
-                    className={
-                      isCancelled
-                        ? "status-badge cancelled-status"
-                        : "status-badge"
-                    }
-                  >
-                    {order.status}
-                  </span>
-                </div>
-
-                <div className="order-info-grid">
-                  <div>
-                    <CalendarDays size={18} />
-                    <span>
-                      <small>Booking Date</small>
-                      <strong>{order.bookingDate || "Not selected"}</strong>
-                    </span>
-                  </div>
-
-                  <div>
-                    <Clock3 size={18} />
-                    <span>
-                      <small>Time Slot</small>
-                      <strong>{order.timeSlot || "Not selected"}</strong>
-                    </span>
-                  </div>
-
-                  <div>
-                    <IndianRupee size={18} />
-                    <span>
-                      <small>Amount</small>
-                      <strong>
-                        ₹{order.amount || order.service?.price || 0}
-                      </strong>
-                    </span>
-                  </div>
-
-                  <div>
-                    <CheckCircle2 size={18} />
-                    <span>
-                      <small>Payment</small>
-                      <strong
-                        className={isPaid ? "paid-payment" : "pending-payment"}
-                      >
-                        {order.paymentStatus || "pending"}
-                      </strong>
-                    </span>
-                  </div>
-                </div>
-
-                {!isPaid && !isCancelled && (
-                  <div className="payment-action-box">
-                    <div>
-                      <h3>Payment Pending</h3>
-                      <p>
-                        Pay securely using Razorpay Test Mode to confirm this
-                        booking.
-                      </p>
-                    </div>
-
-                    <button
-                      className="btn pay-now-btn"
-                      onClick={() => handlePayment(order)}
-                      disabled={payingOrderId === order._id}
-                    >
-                      <CreditCard size={17} />
-                      {payingOrderId === order._id ? "Opening..." : "Pay Now"}
-                    </button>
-                  </div>
-                )}
-
-                {isPaid && (
-                  <div className="payment-success-box">
-                    <CheckCircle2 size={18} />
-                    Payment successful. This order is paid.
-                  </div>
-                )}
-
-                {order.notes && (
-                  <div className="order-notes">
-                    <strong>Notes:</strong> {order.notes}
-                  </div>
-                )}
-
-                {order.designImage && (
-                  <a
-                    className="design-image-link"
-                    href={order.designImage}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    View uploaded design image
-                  </a>
-                )}
+                <dl className="meta">
+                  <div><dt>Date</dt><dd>{order.bookingDate || "Not selected"}</dd></div>
+                  <div><dt>Time</dt><dd>{order.timeSlot || "Not selected"}</dd></div>
+                  <div><dt>Amount</dt><dd>{money(order.amount || order.service?.price)}</dd></div>
+                  <div><dt>Payment</dt><dd className={isPaid ? "is-paid" : "is-pending"}>{isPaid ? "Paid" : "Pending"}</dd></div>
+                </dl>
 
                 {isCancelled ? (
-                  <p className="cancelled-order-text">
-                    This order was cancelled. Contact the boutique for more
-                    details.
-                  </p>
+                  <p className="muted">This order was cancelled. Contact the boutique for details.</p>
                 ) : (
-                  <div className="customer-timeline">
-                    {statuses.map((status, index) => {
-                      const isDone = index <= currentStatusIndex;
-                      const isCurrent = index === currentStatusIndex;
-
-                      return (
-                        <div
-                          className={`timeline-step ${
-                            isDone ? "timeline-done" : ""
-                          } ${isCurrent ? "timeline-current" : ""}`}
-                          key={status}
-                        >
-                          <span className="timeline-dot">
-                            {isDone ? (
-                              <CheckCircle2 size={15} />
-                            ) : (
-                              <Circle size={15} />
-                            )}
-                          </span>
-
-                          <span>{status}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  <StageTracker status={order.status} />
                 )}
 
-                <div className="order-actions">
-                  {!isCancelled && (
-                    <Link
-                      className="btn secondary-btn"
-                      to={`/chat/${order._id}`}
-                    >
-                      <MessageCircle size={17} />
-                      Chat with Boutique
-                    </Link>
-                  )}
+                {order.notes && <p className="muted"><strong>Notes:</strong> {order.notes}</p>}
+                {order.designImage && (
+                  <p><a className="text-link" href={order.designImage} target="_blank" rel="noreferrer">View your design image</a></p>
+                )}
 
-                  {isPaid && (
-                    <button
-                      type="button"
-                      className="btn invoice-btn"
-                      onClick={() => downloadInvoice(order)}
-                    >
-                      <Download size={17} />
-                      Download Invoice
+                <div className="actions">
+                  {!isPaid && !isCancelled && (
+                    <button type="button" className="sn-btn" onClick={() => handlePayment(order)} disabled={payingOrderId === order._id}>
+                      <CreditCard size={16} aria-hidden="true" />
+                      {payingOrderId === order._id ? "Opening..." : "Pay now"}
                     </button>
                   )}
-
+                  {!isCancelled && (
+                    <Link className="sn-btn sn-btn--outline" to={`/chat/${order._id}`}>
+                      <MessageCircle size={16} aria-hidden="true" /> Chat with boutique
+                    </Link>
+                  )}
+                  {isPaid && (
+                    <button type="button" className="sn-btn sn-btn--outline" onClick={() => downloadInvoice(order)}>
+                      <Download size={16} aria-hidden="true" /> Invoice
+                    </button>
+                  )}
                   {isDelivered && order.boutique?._id && (
-                    <div className="review-action-box">
-                      <div>
-                        <h3>How was your experience?</h3>
-                        <p>
-                          Your review helps other customers choose trusted
-                          boutiques.
-                        </p>
-                      </div>
-
-                      <Link
-                        className="btn"
-                        to={`/review/${order.boutique._id}`}
-                      >
-                        <Star size={17} />
-                        Add Review
-                      </Link>
-                    </div>
+                    <Link className="sn-btn sn-btn--outline" to={`/review/${order.boutique._id}`}>
+                      <Star size={16} aria-hidden="true" /> Add review
+                    </Link>
                   )}
                 </div>
+                {import.meta.env.DEV && !isPaid && !isCancelled && <small className="muted">Payments run in Razorpay test mode during development.</small>}
               </article>
             );
-          })}
-        </section>
-      )}
+          })
+        )}
+      </div>
     </main>
   );
 }

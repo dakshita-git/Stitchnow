@@ -1,4 +1,4 @@
-import React from "react";
+import React, { lazy } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import App from "./App.jsx";
@@ -8,16 +8,28 @@ import Register from "./pages/Register.jsx";
 import Boutiques from "./pages/Boutiques.jsx";
 import BoutiqueDetails from "./pages/BoutiqueDetails.jsx";
 import Booking from "./pages/Booking.jsx";
-import Orders from "./pages/Orders.jsx";
-import BoutiqueDashboard from "./pages/BoutiqueDashboard.jsx";
 import { AuthProvider } from "./context/AuthContext.jsx";
-import "./style.css";
+import "@fontsource/playfair-display/400.css";
+import "@fontsource/playfair-display/500.css";
+import "@fontsource/lato/400.css";
+import "@fontsource/lato/700.css";
+import "@fontsource/great-vibes/400.css";
+import "./styles/tokens.css";
+import "./styles/base.css";
+import "./styles/components.css";
+import "./styles/shell.css";
+import "./styles/home.css";
+import "./styles/pages.css";
 import AddBoutique from "./pages/AddBoutique.jsx";
 import AddReview from "./pages/AddReview.jsx";
 import Chat from "./pages/Chat.jsx";
 import PaymentSuccess from "./pages/PaymentSuccess.jsx";
 import Profile from "./pages/Profile.jsx";
 import Wishlist from "./pages/Wishlist.jsx";
+
+// Heavy pages (PDF and charts) load on demand.
+const Orders = lazy(() => import("./pages/Orders.jsx"));
+const BoutiqueDashboard = lazy(() => import("./pages/BoutiqueDashboard.jsx"));
 
 createRoot(document.getElementById("root")).render(
   <AuthProvider>

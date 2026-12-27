@@ -1,9 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Heart, MapPin, Star, ArrowRight, Trash2 } from "lucide-react";
+import { Heart } from "lucide-react";
 import api from "../services/api";
+import { useAuth } from "../context/AuthContext";
+import { useWishlist } from "../context/WishlistContext";
+import BoutiqueCard from "../components/ui/BoutiqueCard";
+import { Alert, PageHeader, SignIn, State } from "../components/ui/Feedback";
 
 export default function Wishlist() {
+  const { user } = useAuth();
+  const { toggle, pendingId } = useWishlist();
   const [wishlist, setWishlist] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -11,9 +17,8 @@ export default function Wishlist() {
   const loadWishlist = async () => {
     try {
       setLoading(true);
-
+      setError("");
       const { data } = await api.get("/wishlist");
-
       setWishlist(data);
     } catch (err) {
       setError(err.response?.data?.message || "Could not load wishlist.");
@@ -23,104 +28,46 @@ export default function Wishlist() {
   };
 
   useEffect(() => {
-    loadWishlist();
-  }, []);
+    if (user) loadWishlist();
+  }, [user]);
 
-  const removeWishlist = async (id) => {
+  const remove = async (id) => {
     try {
-      const { data } = await api.post(`/wishlist/${id}`);
-      setWishlist(data.wishlist);
-    } catch (err) {
-      alert("Could not update wishlist.");
+      setError("");
+      await toggle(id);
+      setWishlist((list) => list.filter((b) => b._id !== id));
+    } catch {
+      setError("Could not update wishlist. Please try again.");
     }
   };
 
-  if (loading) {
-    return (
-      <main className="page-container">
-        <p className="loading-text">Loading wishlist...</p>
-      </main>
-    );
-  }
+  if (!user) return <SignIn title="Log in to see your wishlist">Save boutiques and come back to them any time.</SignIn>;
 
   return (
-    <main className="wishlist-page">
-      <section className="wishlist-hero">
-        <Heart size={34} fill="currentColor" />
-
-        <div>
-          <h1>My Wishlist</h1>
-          <p>Save your favourite boutiques for later.</p>
-        </div>
-      </section>
-
-      {error && <p className="error-message">{error}</p>}
-
-      {wishlist.length === 0 ? (
-        <section className="empty-state">
-          <Heart size={60} />
-
-          <h2>Your wishlist is empty</h2>
-
-          <p>Browse boutiques and tap the ❤️ icon to save them.</p>
-
-          <Link className="btn" to="/boutiques">
-            Explore Boutiques
-          </Link>
-        </section>
-      ) : (
-        <section className="marketplace-grid">
-          {wishlist.map((boutique) => (
-            <article className="marketplace-card" key={boutique._id}>
-              <div className="marketplace-image-wrap">
-                <img
-                  src={
-                    boutique.image ||
-                    "https://images.unsplash.com/photo-1596755389378-c31d21fd1273?auto=format&fit=crop&w=900&q=80"
-                  }
-                  alt={boutique.name}
-                />
-
-                <button
-                  className="wishlist-btn saved"
-                  onClick={() => removeWishlist(boutique._id)}
-                >
-                  <Trash2 size={18} />
-                </button>
-              </div>
-
-              <div className="marketplace-card-body">
-                <div className="marketplace-card-top">
-                  <span className="marketplace-rating">
-                    <Star size={15} fill="currentColor" />
-
-                    {boutique.rating > 0 ? boutique.rating.toFixed(1) : "New"}
-                  </span>
-                </div>
-
-                <h3>{boutique.name}</h3>
-
-                <p className="marketplace-location">
-                  <MapPin size={16} />
-
-                  {boutique.city}
-                </p>
-
-                <p className="marketplace-desc">{boutique.description}</p>
-
-                <div className="marketplace-footer">
-                  <span>Starts from ₹299</span>
-
-                  <Link to={`/boutiques/${boutique._id}`}>
-                    View Details
-                    <ArrowRight size={16} />
-                  </Link>
-                </div>
-              </div>
-            </article>
-          ))}
-        </section>
-      )}
+    <main>
+      <PageHeader title="Your" script="wishlist" lead="The boutiques you saved for later." />
+      <div className="sn-container sn-page">
+        <Alert>{error}</Alert>
+        {loading ? (
+          <div className="grid-boutiques" role="status">
+            <span className="sr-only">Loading wishlist</span>
+            {[0, 1, 2, 3].map((i) => <div key={i} className="sn-shimmer sk-card" aria-hidden="true" />)}
+          </div>
+        ) : wishlist.length === 0 ? (
+          !error && (
+            <State icon={Heart} title="Your wishlist is empty" action={<Link className="sn-btn" to="/boutiques">Explore boutiques</Link>}>
+              Tap the heart on any boutique to save it here.
+            </State>
+          )
+        ) : (
+          <div className="grid-boutiques">
+            <h2 className="sr-only">Saved boutiques</h2>
+            {wishlist.map((b) => (
+              <BoutiqueCard key={b._id} boutique={b} description={b.description} saved busy={pendingId === b._id} onToggleSave={() => remove(b._id)} />
+            ))}
+          </div>
+        )}
+      </div>
     </main>
   );
 }

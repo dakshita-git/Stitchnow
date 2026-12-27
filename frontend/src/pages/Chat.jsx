@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Send, Image as ImageIcon } from "lucide-react";
+import { ArrowLeft, ImagePlus, LoaderCircle, Send, X } from "lucide-react";
 import { useAuth, getSocket } from "../context/AuthContext";
 import api from "../services/api";
+import { Alert, SignIn, Skeletons } from "../components/ui/Feedback";
+import { isOwnerRole } from "../utils/catalog";
 
 let typingTimeout;
 
@@ -19,7 +21,10 @@ export default function Chat() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
-  const bottomRef = useRef(null);
+  const [socket, setSocket] = useState(null);
+  const [offline, setOffline] = useState(false);
+
+  const listRef = useRef(null);
   const currentUserId = user?._id || user?.id;
 
   const loadMessages = async () => {
@@ -35,12 +40,26 @@ export default function Chat() {
   };
 
   useEffect(() => {
-    loadMessages();
-  }, [bookingId]);
+    if (user) loadMessages();
+  }, [bookingId, user]);
+
+  // AuthProvider opens the socket in its own effect, which runs after this one on a page refresh.
+  useEffect(() => {
+    const timer = setTimeout(() => setSocket(getSocket()), 0);
+    return () => clearTimeout(timer);
+  }, [user]);
 
   useEffect(() => {
-    const socket = getSocket();
     if (!socket) return;
+
+    // Rejoin the room after a reconnect.
+    const join = () => {
+      setOffline(false);
+      socket.emit("joinBookingRoom", bookingId);
+    };
+    const lost = () => setOffline(true);
+    socket.on("connect", join);
+    socket.on("disconnect", lost);
 
     socket.emit("joinBookingRoom", bookingId);
 
@@ -68,14 +87,17 @@ export default function Chat() {
 
     return () => {
       socket.emit("leaveBookingRoom", bookingId);
+      socket.off("connect", join);
+      socket.off("disconnect", lost);
       socket.off("chatMessage");
       socket.off("userTyping");
       socket.off("userStoppedTyping");
     };
-  }, [bookingId]);
+  }, [bookingId, socket]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const list = listRef.current;
+    list?.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
   }, [messages, typingUser]);
 
   const handleTyping = (e) => {
@@ -98,6 +120,7 @@ export default function Chat() {
 
   const handleImageChange = (e) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
     setSelectedImage(file);
@@ -124,6 +147,7 @@ export default function Chat() {
 
     try {
       setSending(true);
+      setError("");
 
       const socket = getSocket();
       socket?.emit("stopTyping", { bookingId });
@@ -155,107 +179,64 @@ export default function Chat() {
     }
   };
 
+  if (!user) return <SignIn title="Log in to open this chat">Chats are private to the customer and the boutique.</SignIn>;
+
+  const owner = isOwnerRole(user);
+
   return (
-    <main className="chat-page">
-      <section className="chat-box">
-        <div className="chat-header">
-          <Link to="/orders" className="chat-back">
-            <ArrowLeft size={18} />
-            Back
+    <main className="sn-container sn-page narrow">
+      <section className="chat">
+        <header className="chat__head">
+          <Link className="sn-icon-btn" to={owner ? "/dashboard" : "/orders"} aria-label={owner ? "Back to dashboard" : "Back to my orders"}>
+            <ArrowLeft size={20} />
           </Link>
-
           <div>
-            <h2>StitchNow Chat</h2>
-            <p>Talk directly with the boutique</p>
+            <h1>Chat</h1>
+            <p>{owner ? "Talk with your customer" : "Talk with the boutique"}</p>
           </div>
-        </div>
+        </header>
 
-        {error && <p className="error-message">{error}</p>}
+        {offline && <p className="chat__offline" role="status">Reconnecting...</p>}
+        <Alert>{error}</Alert>
 
-        <div className="chat-messages">
+        <div className="chat__messages" ref={listRef} role="log" aria-label="Messages" tabIndex={0}>
           {loading ? (
-            <div className="chat-empty">
-              <h3>Loading conversation...</h3>
-            </div>
+            <Skeletons count={3} className="sk-row" label="Loading conversation" />
           ) : messages.length === 0 ? (
-            <div className="chat-empty">
-              <h3>No messages yet</h3>
-              <p>Start the conversation.</p>
-            </div>
+            <p className="chat__empty">No messages yet. Say hello to start the conversation.</p>
           ) : (
             messages.map((msg) => {
-              const senderId = msg.sender?._id || msg.sender;
-              const isMine = senderId === currentUserId;
-
+              const isMine = (msg.sender?._id || msg.sender) === currentUserId;
               return (
-                <div
-                  key={msg._id}
-                  className={`chat-message ${isMine ? "mine" : "theirs"}`}
-                >
-                  <div className="chat-bubble">
-                    {msg.image && (
-                      <img
-                        src={msg.image}
-                        alt="Shared"
-                        className="chat-image"
-                      />
-                    )}
-
-                    {msg.message && <p>{msg.message}</p>}
-
-                    <small>
-                      {new Date(msg.createdAt).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </small>
-                  </div>
+                <div key={msg._id} className={`bubble ${isMine ? "bubble--mine" : ""}`}>
+                  <span className="sr-only">{isMine ? "You" : msg.sender?.name || "Them"}: </span>
+                  {msg.image && <img src={msg.image} alt="Shared photo" />}
+                  {msg.message && <p>{msg.message}</p>}
+                  <small>{new Date(msg.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>
                 </div>
               );
             })
           )}
-
-          {typingUser && (
-            <div className="typing-indicator">{typingUser} is typing...</div>
-          )}
-
-          <div ref={bottomRef}></div>
+          {typingUser && <p className="chat__typing">{typingUser} is typing...</p>}
         </div>
 
         {preview && (
-          <div className="chat-image-preview">
-            <img src={preview} alt="Preview" />
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedImage(null);
-                setPreview("");
-              }}
-            >
-              Remove
+          <div className="chat__preview">
+            <img src={preview} alt="Attachment preview" />
+            <button type="button" className="sn-icon-btn" aria-label="Remove attachment" onClick={() => { setSelectedImage(null); setPreview(""); }}>
+              <X size={18} />
             </button>
           </div>
         )}
 
-        <form className="chat-input-form" onSubmit={sendMessage}>
-          <label className="chat-upload-btn">
-            <ImageIcon size={20} />
-            <input
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={handleImageChange}
-            />
+        <form className="chat__form" onSubmit={sendMessage}>
+          <label className="sn-icon-btn chat__attach">
+            <ImagePlus size={20} aria-hidden="true" />
+            <input type="file" accept="image/*" className="sr-only" aria-label="Attach a photo" onChange={handleImageChange} />
           </label>
-
-          <input
-            value={text}
-            onChange={handleTyping}
-            placeholder="Type your message..."
-          />
-
-          <button type="submit" disabled={sending}>
-            <Send size={18} />
+          <input value={text} onChange={handleTyping} placeholder="Type your message" aria-label="Message" />
+          <button type="submit" className="sn-btn" disabled={sending} aria-label="Send">
+            {sending ? <LoaderCircle size={18} className="sn-spin" /> : <Send size={18} />}
           </button>
         </form>
       </section>

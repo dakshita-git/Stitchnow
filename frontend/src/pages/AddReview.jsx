@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Star } from "lucide-react";
 import api from "../services/api";
+import Field from "../components/ui/Field";
+import { Alert, PageHeader, SubmitButton } from "../components/ui/Feedback";
 
 export default function AddReview() {
   const { boutiqueId } = useParams();
@@ -10,59 +12,42 @@ export default function AddReview() {
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
   const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
 
   const submitReview = async (e) => {
     e.preventDefault();
-
+    setSending(true);
+    setError("");
     try {
-      await api.post("/reviews", {
-        boutique: boutiqueId,
-        rating: Number(rating),
-        comment,
-      });
-
+      await api.post("/reviews", { boutique: boutiqueId, rating: Number(rating), comment });
       navigate(`/boutiques/${boutiqueId}`);
     } catch (err) {
       setError(err.response?.data?.message || "Could not add review");
+    } finally {
+      setSending(false);
     }
   };
 
   return (
-    <main className="page-container">
-      <section className="form-card">
-        <h1>Add Review</h1>
-        <p>Rate your boutique experience after delivery.</p>
-
-        {error && <p className="error-message">{error}</p>}
-
-        <form className="boutique-form" onSubmit={submitReview}>
-          <label>
-            Rating
-            <select value={rating} onChange={(e) => setRating(e.target.value)}>
-              {[5, 4, 3, 2, 1].map((num) => (
-                <option key={num} value={num}>
-                  {num} Star
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            Comment
-            <textarea
-              rows="5"
-              placeholder="Write your review..."
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-            />
-          </label>
-
-          <button className="btn">
-            <Star size={18} />
-            Submit Review
-          </button>
+    <main>
+      <PageHeader title="Add a" script="review" lead="Tell others how your order went." />
+      <div className="sn-container sn-page narrow">
+        <form className="panel stack" onSubmit={submitReview}>
+          <fieldset className="stars">
+            <legend>Rating</legend>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <label key={n} className={n <= rating ? "is-on" : ""}>
+                <input type="radio" name="rating" className="sr-only" value={n} checked={Number(rating) === n} onChange={() => setRating(n)} />
+                <Star size={32} strokeWidth={1.25} aria-hidden="true" />
+                <span className="sr-only">{n} {n === 1 ? "star" : "stars"}</span>
+              </label>
+            ))}
+          </fieldset>
+          <Field label="Comment" optional as="textarea" rows="5" value={comment} onChange={(e) => setComment(e.target.value)} />
+          <Alert>{error}</Alert>
+          <SubmitButton busy={sending} busyLabel="Sending review">Submit review</SubmitButton>
         </form>
-      </section>
+      </div>
     </main>
   );
 }

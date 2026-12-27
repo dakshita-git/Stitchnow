@@ -1,49 +1,35 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import {
-  ArrowLeft,
-  CalendarDays,
-  Clock3,
-  Image,
-  IndianRupee,
-  MapPin,
-  Ruler,
-  Zap,
-} from "lucide-react";
+import { ArrowLeft, CalendarDays, Clock3, ImageUp, Trash2 } from "lucide-react";
 import api from "../services/api";
+import { useAuth } from "../context/AuthContext";
+import ImageWithFallback from "../components/ImageWithFallback";
+import Field from "../components/ui/Field";
+import { Alert, Skeletons, State, SubmitButton } from "../components/ui/Feedback";
+import { isStockImage, money } from "../utils/catalog";
 
-const timeSlots = [
-  "10 AM - 12 PM",
-  "12 PM - 2 PM",
-  "2 PM - 4 PM",
-  "4 PM - 6 PM",
-];
+const timeSlots = ["10 AM - 12 PM", "12 PM - 2 PM", "2 PM - 4 PM", "4 PM - 6 PM"];
+
+/* Local calendar date; toISOString() would give yesterday in India before 5:30 AM. */
+const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split("T")[0];
 
 export default function Booking() {
   const { boutiqueId, serviceId } = useParams();
+  const { user } = useAuth();
   const navigate = useNavigate();
 
   const [boutique, setBoutique] = useState(null);
   const [service, setService] = useState(null);
-
   const [form, setForm] = useState({
     bookingDate: "",
     timeSlot: "",
     notes: "",
     isUrgent: false,
-    measurements: {
-      bust: "",
-      waist: "",
-      hip: "",
-      shoulder: "",
-      length: "",
-    },
+    measurements: { bust: "", waist: "", hip: "", shoulder: "", length: "" },
   });
-
   const [designImageFile, setDesignImageFile] = useState(null);
   const [designPreview, setDesignPreview] = useState("");
-  const [uploadingImage, setUploadingImage] = useState(false);
-
+  const [progress, setProgress] = useState(null);
   const [loadingDetails, setLoadingDetails] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -53,140 +39,73 @@ export default function Booking() {
       try {
         setLoadingDetails(true);
         setError("");
-
         const [boutiqueResponse, serviceResponse] = await Promise.all([
           api.get(`/boutiques/${boutiqueId}`),
-          api.get("/services", {
-            params: { boutique: boutiqueId },
-          }),
+          api.get("/services", { params: { boutique: boutiqueId } }),
         ]);
-
-        const selectedService = serviceResponse.data.find(
-          (item) => item._id === serviceId,
-        );
-
+        const selectedService = serviceResponse.data.find((item) => item._id === serviceId);
         if (!selectedService) {
           setError("The selected service could not be found.");
           return;
         }
-
         setBoutique(boutiqueResponse.data);
         setService(selectedService);
       } catch (err) {
-        setError(
-          err.response?.data?.message ||
-            "Could not load booking details. Please try again.",
-        );
+        setError(err.response?.data?.message || "Could not load booking details. Please try again.");
       } finally {
         setLoadingDetails(false);
       }
     };
-
     loadBookingDetails();
   }, [boutiqueId, serviceId]);
 
-  useEffect(() => {
-    return () => {
-      if (designPreview) URL.revokeObjectURL(designPreview);
-    };
+  useEffect(() => () => {
+    if (designPreview) URL.revokeObjectURL(designPreview);
   }, [designPreview]);
 
-  const handleChange = (event) => {
-    const { name, value, type, checked } = event.target;
-
-    setForm((previous) => ({
-      ...previous,
-      [name]: type === "checkbox" ? checked : value,
-    }));
-  };
-
-  const handleMeasurementChange = (event) => {
-    const { name, value } = event.target;
-
-    setForm((previous) => ({
-      ...previous,
-      measurements: {
-        ...previous.measurements,
-        [name]: value,
-      },
-    }));
-  };
+  const set = (name) => (e) => setForm((f) => ({ ...f, [name]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
+  const setMeasurement = (name) => (e) => setForm((f) => ({ ...f, measurements: { ...f.measurements, [name]: e.target.value } }));
 
   const handleDesignImage = (event) => {
     const file = event.target.files?.[0];
-
+    event.target.value = "";
     if (!file) return;
-
-    if (!file.type.startsWith("image/")) {
-      setError("Please select a valid image file.");
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Image must be smaller than 5 MB.");
-      return;
-    }
-
+    if (!file.type.startsWith("image/")) return setError("Please select a valid image file.");
+    if (file.size > 5 * 1024 * 1024) return setError("Image must be smaller than 5 MB.");
     setError("");
-
-    if (designPreview) URL.revokeObjectURL(designPreview);
-
     setDesignImageFile(file);
     setDesignPreview(URL.createObjectURL(file));
   };
 
   const removeDesignImage = () => {
-    if (designPreview) URL.revokeObjectURL(designPreview);
-
     setDesignImageFile(null);
     setDesignPreview("");
   };
 
   const uploadDesignImage = async () => {
-    if (!designImageFile) return "";
-
     const formData = new FormData();
     formData.append("image", designImageFile);
-
     const { data } = await api.post("/upload", formData, {
-      headers: {
-        "Content-Type": "multipart/form-data",
-      },
+      headers: { "Content-Type": "multipart/form-data" },
+      onUploadProgress: (e) => e.total && setProgress(Math.round((e.loaded / e.total) * 100)),
     });
-
     return data.imageUrl;
   };
 
-  const getFinalAmount = () => {
-    if (!service) return 0;
-
-    if (form.isUrgent && service.urgentPrice > 0) {
-      return service.urgentPrice;
-    }
-
-    return service.price;
-  };
+  const finalAmount = !service ? 0 : form.isUrgent && service.urgentPrice > 0 ? service.urgentPrice : service.price;
 
   const submitBooking = async (event) => {
     event.preventDefault();
-
-    if (!form.bookingDate || !form.timeSlot) {
-      setError("Please choose both a booking date and time slot.");
-      return;
-    }
-
+    if (!form.bookingDate || !form.timeSlot) return setError("Please choose both a booking date and time slot.");
     setError("");
     setSubmitting(true);
-
     try {
       let uploadedImageUrl = "";
-
       if (designImageFile) {
-        setUploadingImage(true);
+        setProgress(0);
         uploadedImageUrl = await uploadDesignImage();
-        setUploadingImage(false);
+        setProgress(null);
       }
-
       await api.post("/bookings", {
         boutique: boutiqueId,
         service: serviceId,
@@ -195,252 +114,113 @@ export default function Booking() {
         notes: form.notes,
         designImage: uploadedImageUrl,
         measurements: form.measurements,
-        amount: getFinalAmount(),
+        amount: finalAmount,
       });
-
-      navigate("/orders");
+      navigate("/orders", { state: { placed: true } });
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          "Could not create your booking. Please try again.",
-      );
+      setError(err.response?.data?.message || "Could not create your booking. Please try again.");
     } finally {
       setSubmitting(false);
-      setUploadingImage(false);
+      setProgress(null);
     }
   };
 
   if (loadingDetails) {
     return (
-      <main className="page-container">
-        <p className="loading-text">Loading booking details...</p>
+      <main className="sn-page sn-container">
+        <Skeletons count={3} className="sk-block" label="Loading booking details" />
       </main>
     );
   }
 
-  if (error && !service) {
+  if (!service) {
     return (
-      <main className="page-container">
-        <section className="empty-state">
-          <h2>Unable to start this booking.</h2>
-          <p>{error}</p>
-
-          <Link className="btn" to="/boutiques">
-            Back to Boutiques
-          </Link>
-        </section>
+      <main className="sn-page sn-container">
+        <State title="Unable to start this booking" action={<Link className="sn-btn" to="/boutiques">Back to boutiques</Link>}>
+          {error}
+        </State>
       </main>
     );
   }
 
   return (
-    <main className="page-container">
+    <main className="sn-container sn-page">
       <Link className="back-link" to={`/boutiques/${boutiqueId}`}>
-        <ArrowLeft size={18} />
-        Back to Boutique
+        <ArrowLeft size={18} aria-hidden="true" /> Back to boutique
       </Link>
+      <h1 className="page-title">Book your stitching</h1>
 
-      <section className="booking-layout">
-        <form className="booking-form-card" onSubmit={submitBooking}>
-          <p className="eyebrow">COMPLETE YOUR BOOKING</p>
-          <h1>Book Tailoring Service</h1>
-          <p className="booking-subtitle">
-            Choose your preferred date, time, order type, design image, and
-            measurements.
-          </p>
+      {!user && (
+        <p className="sn-alert sn-alert--info">
+          <span><Link to="/login">Log in</Link> before you fill this in, so your booking can be saved.</span>
+        </p>
+      )}
 
-          {error && <p className="error-message">{error}</p>}
-
-          <div className="booking-form-grid">
-            <label>
-              Booking Date
-              <div className="input-with-icon">
-                <CalendarDays size={18} />
-                <input
-                  type="date"
-                  name="bookingDate"
-                  value={form.bookingDate}
-                  min={new Date().toISOString().split("T")[0]}
-                  onChange={handleChange}
-                  required
-                />
-              </div>
-            </label>
-
-            <label>
-              Preferred Time Slot
-              <div className="input-with-icon">
-                <Clock3 size={18} />
-                <select
-                  name="timeSlot"
-                  value={form.timeSlot}
-                  onChange={handleChange}
-                  required
-                >
-                  <option value="">Select a time slot</option>
-                  {timeSlots.map((slot) => (
-                    <option key={slot} value={slot}>
-                      {slot}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </label>
-          </div>
-
-          <label className="urgent-order-row">
-            <input
-              type="checkbox"
-              name="isUrgent"
-              checked={form.isUrgent}
-              disabled={!service?.urgentPrice}
-              onChange={handleChange}
-            />
-
-            <span>
-              <Zap size={18} />
+      <div className="split">
+        <form className="stack" onSubmit={submitBooking}>
+          <fieldset className="panel form-grid">
+            <legend>When</legend>
+            <Field label="Booking date" type="date" icon={CalendarDays} min={today()} value={form.bookingDate} onChange={set("bookingDate")} required />
+            <Field label="Preferred time slot" as="select" icon={Clock3} value={form.timeSlot} onChange={set("timeSlot")} required>
+              <option value="">Select a time slot</option>
+              {timeSlots.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
+            </Field>
+            <label className="check span-2">
+              <input type="checkbox" checked={form.isUrgent} disabled={!service.urgentPrice} onChange={set("isUrgent")} />
               <span>
-                <strong>Urgent Order</strong>
-                <small>
-                  {service?.urgentPrice > 0
-                    ? `Fast service available for ₹${service.urgentPrice}`
-                    : "Urgent service is not available for this item"}
-                </small>
+                <strong>Urgent order</strong>
+                <small>{service.urgentPrice > 0 ? `Faster service for ${money(service.urgentPrice)}` : "Not available for this service"}</small>
               </span>
-            </span>
-          </label>
+            </label>
+          </fieldset>
 
-          <label>
-            Design Reference Image <span className="optional">(optional)</span>
-            <div className="input-with-icon">
-              <Image size={18} />
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleDesignImage}
-              />
-            </div>
-            <small className="upload-help-text">
-              Upload a dress/design reference image. Maximum file size: 5 MB.
-            </small>
-          </label>
-
-          {designPreview && (
-            <div className="image-preview-box">
-              <img src={designPreview} alt="Design preview" />
-
-              <button
-                type="button"
-                className="remove-image-btn"
-                onClick={removeDesignImage}
-              >
-                Remove Image
-              </button>
-            </div>
-          )}
-
-          <label>
-            Design Notes <span className="optional">(optional)</span>
-            <textarea
-              name="notes"
-              value={form.notes}
-              placeholder="Example: I need a deep-neck blouse with elbow sleeves and padded cups."
-              rows="4"
-              onChange={handleChange}
-            />
-          </label>
-
-          <section className="measurements-section">
-            <div className="measurements-heading">
-              <Ruler size={20} />
-              <div>
-                <h3>Measurements</h3>
-                <p>Add measurements in inches. You can leave fields empty.</p>
+          <fieldset className="panel stack">
+            <legend>Your design</legend>
+            {designPreview ? (
+              <div className="preview">
+                <img src={designPreview} alt="Your design reference" />
+                <button type="button" className="sn-btn sn-btn--outline" onClick={removeDesignImage} disabled={submitting}>
+                  <Trash2 size={16} aria-hidden="true" /> Remove
+                </button>
               </div>
-            </div>
+            ) : (
+              <label className="upload">
+                <ImageUp size={28} strokeWidth={1.5} aria-hidden="true" />
+                <strong>Upload a reference photo (optional)</strong>
+                <small>Image up to 5 MB</small>
+                <input type="file" accept="image/*" className="sr-only" onChange={handleDesignImage} />
+              </label>
+            )}
+            {progress !== null && <progress max="100" value={progress} aria-label="Uploading image">{progress}%</progress>}
+            <Field label="Design notes" as="textarea" rows="4" optional value={form.notes} onChange={set("notes")} placeholder="Example: deep-neck blouse with elbow sleeves and padded cups" />
+          </fieldset>
 
-            <div className="measurement-grid">
-              {Object.keys(form.measurements).map((key) => (
-                <label key={key}>
-                  {key.charAt(0).toUpperCase() + key.slice(1)}
-                  <input
-                    type="text"
-                    name={key}
-                    value={form.measurements[key]}
-                    placeholder="In inches"
-                    onChange={handleMeasurementChange}
-                  />
-                </label>
-              ))}
-            </div>
-          </section>
+          <fieldset className="panel measure-grid">
+            <legend>Measurements in inches (optional)</legend>
+            {Object.keys(form.measurements).map((key) => (
+              <Field key={key} label={key.charAt(0).toUpperCase() + key.slice(1)} inputMode="decimal" value={form.measurements[key]} onChange={setMeasurement(key)} />
+            ))}
+          </fieldset>
 
-          <button
-            className="booking-submit-btn"
-            disabled={submitting || uploadingImage}
-          >
-            <IndianRupee size={18} />
-            {uploadingImage
-              ? "Uploading Image..."
-              : submitting
-                ? "Creating Booking..."
-                : `Confirm Booking • ₹${getFinalAmount()}`}
-          </button>
+          <Alert>{error}</Alert>
+          <SubmitButton busy={submitting} busyLabel={progress !== null ? "Uploading image" : "Creating booking"}>
+            Confirm booking · {money(finalAmount)}
+          </SubmitButton>
         </form>
 
-        <aside className="booking-summary-card">
-          <p className="eyebrow">ORDER SUMMARY</p>
-
-          <img
-            src={
-              boutique?.image ||
-              "https://images.unsplash.com/photo-1596755389378-c31d21fd1273?auto=format&fit=crop&w=900&q=80"
-            }
-            alt={boutique?.name}
-          />
-
-          <h2>{service?.name}</h2>
-          <p className="booking-category">{service?.category}</p>
-
-          <div className="summary-boutique">
-            <MapPin size={18} />
-            <span>
-              <strong>{boutique?.name}</strong>
-              <small>{boutique?.city}</small>
-            </span>
-          </div>
-
-          <div className="summary-line">
-            <span>Standard Price</span>
-            <strong>₹{service?.price}</strong>
-          </div>
-
-          {service?.urgentPrice > 0 && (
-            <div className="summary-line">
-              <span>Urgent Price</span>
-              <strong>₹{service?.urgentPrice}</strong>
-            </div>
-          )}
-
-          <div className="summary-line">
-            <span>Expected delivery</span>
-            <strong>
-              {service?.deliveryDays} day
-              {service?.deliveryDays > 1 ? "s" : ""}
-            </strong>
-          </div>
-
-          <div className="summary-total">
-            <span>Total Amount</span>
-            <strong>₹{getFinalAmount()}</strong>
-          </div>
-
-          <p className="payment-note">
-            Payment status will remain pending until payment integration is
-            added.
-          </p>
+        <aside className="panel summary" aria-label="Order summary">
+          <ImageWithFallback src={isStockImage(boutique.image) ? undefined : boutique.image} alt="" />
+          <h2>{service.name}</h2>
+          <p>{boutique.name}, {boutique.city}</p>
+          <dl>
+            <div><dt>Standard price</dt><dd>{money(service.price)}</dd></div>
+            {service.urgentPrice > 0 && <div><dt>Urgent price</dt><dd>{money(service.urgentPrice)}</dd></div>}
+            <div><dt>Ready in</dt><dd>{service.deliveryDays} day{service.deliveryDays > 1 ? "s" : ""}</dd></div>
+            <div className="summary__total"><dt>Total</dt><dd>{money(finalAmount)}</dd></div>
+          </dl>
+          <small>No payment now. You can pay from My Orders after booking.</small>
         </aside>
-      </section>
+      </div>
     </main>
   );
 }

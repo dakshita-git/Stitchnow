@@ -1,21 +1,14 @@
 import { useEffect, useState } from "react";
-import {
-  Camera,
-  Heart,
-  Mail,
-  PackageCheck,
-  Phone,
-  Save,
-  ShieldCheck,
-  Sparkles,
-  User,
-} from "lucide-react";
+import { Camera, Heart, PackageCheck, User } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
+import Field from "../components/ui/Field";
+import { Alert, PageHeader, SignIn, SubmitButton } from "../components/ui/Feedback";
+import { isOwnerRole } from "../utils/catalog";
 
 export default function Profile() {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
 
   const [form, setForm] = useState({
     name: "",
@@ -106,7 +99,8 @@ export default function Profile() {
         profileImage: uploadedImageUrl,
       });
 
-      localStorage.setItem("user", JSON.stringify(data.user));
+      updateUser(data.user);
+      setImageFile(null);
 
       setMessage("Profile updated successfully.");
     } catch (err) {
@@ -116,163 +110,41 @@ export default function Profile() {
     }
   };
 
-  if (!user) {
-    return (
-      <main className="page-container">
-        <section className="empty-state">
-          <h2>Please log in first.</h2>
-          <p>You need an account to view your profile.</p>
-        </section>
-      </main>
-    );
-  }
+  if (!user) return <SignIn title="Log in to see your profile">Manage your details, orders and saved boutiques.</SignIn>;
 
   return (
-    <main className="profile-page">
-      <section className="profile-v2-hero">
-        <div>
-          <span className="hero-tag">
-            <Sparkles size={16} />
-            My StitchNow Account
-          </span>
-
-          <h1>Profile Settings</h1>
-
-          <p>
-            Manage your personal details, saved boutiques, bookings, and account
-            preferences from one place.
-          </p>
-        </div>
-      </section>
-
-      {message && <p className="success-message">{message}</p>}
-      {error && <p className="error-message">{error}</p>}
-
-      <section className="profile-v2-layout">
-        <aside className="profile-v2-card">
-          <div className="profile-v2-avatar">
-            {preview ? (
-              <img src={preview} alt={form.name} />
-            ) : (
-              <User size={58} />
-            )}
+    <main>
+      <PageHeader title="Your" script="profile" lead="Your details, orders and saved boutiques." />
+      <div className="sn-container sn-page stack narrow">
+        <section className="panel profile-head">
+          <div className="avatar">
+            {preview ? <img src={preview} alt="" /> : <User size={48} strokeWidth={1.25} aria-hidden="true" />}
           </div>
-
-          <h2>{user.name}</h2>
-
-          <p className="profile-v2-role">
-            {user.role === "boutiqueOwner" ? "Boutique Owner" : "Customer"}
-          </p>
-
-          <div className="profile-v2-lines">
-            <div>
-              <Mail size={17} />
-              <span>{user.email}</span>
-            </div>
-
-            <div>
-              <Phone size={17} />
-              <span>{form.phone || "No phone added"}</span>
-            </div>
-
-            <div>
-              <ShieldCheck size={17} />
-              <span>Verified StitchNow account</span>
-            </div>
+          <div>
+            <h2>{user.name}</h2>
+            <p className="muted">{user.email} · {isOwnerRole(user) ? "Boutique owner" : "Customer"}</p>
           </div>
-
-          <div className="profile-v2-quick-links">
-            <Link to="/orders">
-              <PackageCheck size={18} />
-              My Orders
-            </Link>
-
-            <Link to="/wishlist">
-              <Heart size={18} />
-              Wishlist
-            </Link>
-          </div>
-        </aside>
-
-        <section className="profile-v2-content">
-          <div className="profile-v2-stats">
-            <article>
-              <PackageCheck size={22} />
-              <span>Total Orders</span>
-              <strong>{orderCount}</strong>
-            </article>
-
-            <article>
-              <Heart size={22} />
-              <span>Saved Boutiques</span>
-              <strong>{wishlistCount}</strong>
-            </article>
-
-            <article>
-              <ShieldCheck size={22} />
-              <span>Account Type</span>
-              <strong>
-                {user.role === "boutiqueOwner" ? "Owner" : "Customer"}
-              </strong>
-            </article>
-          </div>
-
-          <form className="profile-v2-form" onSubmit={handleSubmit}>
-            <div className="profile-v2-form-heading">
-              <div>
-                <p className="eyebrow">ACCOUNT DETAILS</p>
-                <h2>Edit Profile</h2>
-              </div>
-            </div>
-
-            <label>
-              Profile Photo
-              <div className="profile-upload">
-                <Camera size={20} />
-                <span>Upload new photo</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageChange}
-                />
-              </div>
-            </label>
-
-            <label>
-              Full Name
-              <input
-                value={form.name}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, name: e.target.value }))
-                }
-                required
-              />
-            </label>
-
-            <label>
-              Phone Number
-              <input
-                value={form.phone}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, phone: e.target.value }))
-                }
-                required
-              />
-            </label>
-
-            <label>
-              Email Address
-              <input value={user.email} readOnly />
-              <small>Email cannot be changed from this page.</small>
-            </label>
-
-            <button className="login-btn" disabled={saving}>
-              <Save size={18} />
-              {saving ? "Saving..." : "Save Changes"}
-            </button>
-          </form>
         </section>
-      </section>
+
+        <div className="quick">
+          <Link className="panel" to="/orders"><PackageCheck size={24} aria-hidden="true" /><strong>{orderCount}</strong> Orders</Link>
+          <Link className="panel" to="/wishlist"><Heart size={24} aria-hidden="true" /><strong>{wishlistCount}</strong> Saved boutiques</Link>
+        </div>
+
+        <form className="panel stack" onSubmit={handleSubmit}>
+          <h2 className="section-title">Edit profile</h2>
+          <label className="sn-btn sn-btn--outline file-btn">
+            <Camera size={16} aria-hidden="true" /> {imageFile ? "Photo selected" : "Change photo"}
+            <input type="file" accept="image/*" className="sr-only" onChange={handleImageChange} />
+          </label>
+          <Field label="Full name" autoComplete="name" value={form.name} onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))} required />
+          <Field label="Phone number" type="tel" autoComplete="tel" value={form.phone} onChange={(e) => setForm((prev) => ({ ...prev, phone: e.target.value }))} required />
+          <Field label="Email address" value={user.email} readOnly hint="Email cannot be changed from this page." />
+          <Alert type="success">{message}</Alert>
+          <Alert>{error}</Alert>
+          <SubmitButton busy={saving} busyLabel="Saving">Save changes</SubmitButton>
+        </form>
+      </div>
     </main>
   );
 }
